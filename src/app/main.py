@@ -1,19 +1,20 @@
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from typing import AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, select
 
 from app.core.config import settings
-from app.core.database import Base, SessionLocal, engine
-from app.expenses.models import Expense  # noqa: F401 — required for Base metadata
+from app.core.database import SessionLocal, init_db
+from app.expenses.models import Expense
 from app.expenses.router import router as expenses_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    Base.metadata.create_all(bind=engine)
+    init_db()
     if settings.SEED_ON_STARTUP:
         _seed_if_empty()
     yield
@@ -47,32 +48,34 @@ def health() -> dict[str, str]:
 def _seed_if_empty() -> None:
     db = SessionLocal()
     try:
-        if db.query(Expense).count() > 0:
+        count = db.scalar(select(func.count()).select_from(Expense)) or 0
+        if count > 0:
             return
+        today = date.today()
         seed_data = [
             Expense(
                 amount=42.50,
                 category="Comida",
                 description="Supermercado semanal",
-                date=date(2024, 6, 10),
+                date=today - timedelta(days=6),
             ),
             Expense(
                 amount=15.00,
                 category="Transporte",
                 description="Abono mensual metro",
-                date=date(2024, 6, 11),
+                date=today - timedelta(days=4),
             ),
             Expense(
                 amount=9.99,
                 category="Ocio",
                 description="Suscripción streaming",
-                date=date(2024, 6, 12),
+                date=today - timedelta(days=2),
             ),
             Expense(
                 amount=23.75,
                 category="Material de oficina (OBS)",
                 description="Cuaderno y bolígrafos",
-                date=date(2024, 6, 13),
+                date=today - timedelta(days=1),
             ),
         ]
         db.add_all(seed_data)
